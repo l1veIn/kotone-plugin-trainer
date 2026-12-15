@@ -1,0 +1,24 @@
+{
+  "name": "@kotone-plugins/trainer",
+  "version": "0.1.0",
+  "description": "纯用户态本地单机游戏数值修改器：内置网游与反作弊进程黑名单、只读写数据页、写前快照一键撤销、轻量定时锁值、对话式多步扫描与 .CT 表安全导入",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/l1veIn/kotone-plugin-trainer.git"
+  },
+  "kotone": {
+    "id": "trainer",
+    "command": "kotone-plugin-trainer.exe",
+    "args": []
+  },
+  "files": [
+    "plugin.toml",
+    "README.md",
+    "LICENSE",
+    "messages",
+    "skills",
+    "app",
+    "kotone-plugin-trainer.exe"
+  ]
+}

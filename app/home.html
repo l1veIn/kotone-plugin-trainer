@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>单机数值修改器</title>
+<style>
+:root {
+  --bg: var(--color-background-primary, #ffffff);
+  --bg2: var(--color-background-secondary, #f5f7fa);
+  --bg3: var(--color-background-tertiary, #e9edf3);
+  --text: var(--color-text-primary, #14171f);
+  --muted: var(--color-text-secondary, #5a6375);
+  --faint: var(--color-text-tertiary, #8891a2);
+  --border: var(--color-border-primary, #dfe4ec);
+  --ok: var(--color-text-success, #16864a);
+  --ok-bg: rgba(22, 134, 74, 0.11);
+  --warn: #b46900;
+  --warn-bg: rgba(217, 130, 0, 0.13);
+  --danger: var(--color-text-danger, #c6342a);
+  --danger-bg: rgba(198, 52, 42, 0.12);
+  --accent: #356ad6;
+  --accent-text: #ffffff;
+  --mono: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  --font: var(--font-sans, system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-background-primary, #161920);
+  --bg2: var(--color-background-secondary, #1f242e);
+  --bg3: var(--color-background-tertiary, #29303d);
+  --text: var(--color-text-primary, #eef2f7);
+  --muted: var(--color-text-secondary, #a2aab9);
+  --faint: var(--color-text-tertiary, #778092);
+  --border: var(--color-border-primary, #303747);
+  --ok: var(--color-text-success, #4fd18b);
+  --ok-bg: rgba(79, 209, 139, 0.14);
+  --warn: #f4b740;
+  --warn-bg: rgba(244, 183, 64, 0.15);
+  --danger: var(--color-text-danger, #ff786b);
+  --danger-bg: rgba(255, 120, 107, 0.15);
+  --accent: #5b8def;
+  --accent-text: #ffffff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 var(--font);
+}
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 16px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-title { font-size: 16px; font-weight: 700; }
+.ver { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.danger { background: var(--danger-bg); color: var(--danger); }
+.pill.neutral { background: var(--bg3); color: var(--muted); }
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.select, .input {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: 12.5px/1 var(--font);
+}
+.select { min-width: 240px; flex: 1; }
+.input.num { width: 108px; font-family: var(--mono); height: 28px; }
+.btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text);
+  font: 12.5px/1 var(--font);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn.sm { height: 28px; padding: 0 9px; font-size: 12px; }
+.btn:hover:not(:disabled) { background: var(--bg3); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--accent); }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+.btn.danger:hover:not(:disabled) { background: var(--danger-bg); }
+.btn.frozen { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); font-weight: 600; }
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 14px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.card-title { font-size: 13.5px; font-weight: 600; }
+.muted { color: var(--muted); font-size: 12px; }
+.mono { font-family: var(--mono); }
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th, td {
+  text-align: left;
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+th { font-size: 11px; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: none; }
+.val-cell { font-family: var(--mono); font-weight: 600; font-size: 13px; }
+.row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.panel-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 11px; color: var(--muted); }
+.undo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+.status {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+}
+.status.ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+.status.err { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.empty { padding: 22px 12px; text-align: center; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="page" id="app"></div>
+<input type="file" id="ct-file-input" accept=".ct,.CT,.xml" style="display:none">
+<script id="i18n-en" type="application/json">{{EN_MESSAGES}}</script>
+<script>
+"use strict";
+(function () {
+  var VERSION = "{{VERSION}}";
+  var PROTOCOL = "2026-01-26";
+  var lang = "zh";
+  var nextId = 1;
+  var pending = {};
+  var root = document.getElementById("app");
+  var fileInput = document.getElementById("ct-file-input");
+
+  var EN = {};
+  try { EN = JSON.parse(document.getElementById("i18n-en").textContent || "{}"); } catch (e) {}
+
+  var state = {
+    processes: [],
+    selectedProcess: "",
+    listData: null,
+    lastWrite: null,
+    busy: false,
+    showImport: false,
+    showAdd: false,
+    ctPath: "",
+    status: null,
+    draftValues: {},
+    newEntry: {
+      id: "",
+      label: "",
+      aliases: "",
+      valueType: "i32",
+      kind: "module",
+      module: "",
+      offset: "",
+      offsets: "",
+      address: "",
+      notes: ""
+    }
+  };
+
+  function t(s) {
+    if (lang === "en" && EN[s]) return EN[s];
+    return s;
+  }
+
+  function sendMsg(msg) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(msg, "*");
+    }
+  }
+
+  function notify(method, params) {
+    sendMsg({ jsonrpc: "2.0", method: method, params: params || {} });
+  }
+
+  function respond(id, result) {
+    sendMsg({ jsonrpc: "2.0", id: id, result: result || {} });
+  }
+
+  function request(method, params, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var id = "h-" + (nextId++);
+      var timer = setTimeout(function () {
+        delete pending[id];
+        reject(new Error("Request timed out: " + method));
+      }, timeoutMs || 15000);
+      pending[id] = {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function (e) { clearTimeout(timer); reject(e); }
+      };
+      sendMsg({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    });
+  }
+
+  function callTool(name, args) {
+    return request("tools/call", { name: name, arguments: args || {} }, 20000).then(function (res) {
+      if (res && res.isError) {
+        var txt = (res.content && res.content[0] && res.content[0].text) || (res.structuredContent && res.structuredContent.error) || "Tool error";
+        throw new Error(txt);
+      }
+      return res;
+    });
+  }
+
+  function applyContext(ctx) {
+    if (!ctx || typeof ctx !== "object") return;
+    if (ctx.theme === "dark" || ctx.theme === "light") {
+      document.documentElement.setAttribute("data-theme", ctx.theme);
+    }
+    if (typeof ctx.locale === "string") {
+      lang = ctx.locale.toLowerCase().indexOf("en") === 0 ? "en" : "zh";
+    }
+    var vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === "object") {
+      Object.keys(vars).forEach(function (k) {
+        if (k.indexOf("--") === 0 && typeof vars[k] === "string") {
+          document.documentElement.style.setProperty(k, vars[k]);
+        }
+      });
+    }
+  }
+
+  function reportSize() {
+    var h = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+    if (h > 0) notify("ui/notifications/size-changed", { height: h });
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v === undefined || v === null || v === false) return;
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = String(v);
+        else if (k.indexOf("on") === 0 && typeof v === "function") node[k] = v;
+        else if (k === "value") node.value = String(v);
+        else if (k === "disabled" || k === "selected") node[k] = true;
+        else node.setAttribute(k, String(v));
+      });
+    }
+    if (children) {
+      for (var i = 0; i < children.length; i++) {
+        var c = children[i];
+        if (c === null || c === undefined || c === false) continue;
+        node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      }
+    }
+    return node;
+  }
+
+  function setStatus(cls, text) {
+    state.status = { cls: cls, text: text };
+    render();
+  }
+
+  function loadProcesses(autoSelect) {
+    state.busy = true;
+    render();
+    return callTool("trainer.processes", { includeBlocked: true }).then(function (res) {
+      var sc = (res && res.structuredContent) || {};
+      state.processes = Array.isArray(sc.processes) ? sc.processes : [];
+      if (autoSelect && !state.selectedProcess) {
+        var firstOk = state.processes.find(function (p) { return !p.blocked && p.tableMatched; })
+          || state.processes.find(function (p) { return !p.blocked; });
+        if (firstOk) state.selectedProcess = firstOk.processName;
+      }
+      if (state.selectedProcess) {
+        return loadEntries(true);
+      }
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function loadEntries(withValues) {
+    if (!state.selectedProcess) return Promise.resolve();
+    state.busy = true;
+    render();
+    return callTool("trainer.list", {
+      process: state.selectedProcess,
+      withValues: withValues !== false
+    }).then(function (res) {
+      var sc = (res && res.structuredContent) || {};
+      state.listData = sc;
+      if (Array.isArray(sc.entries)) {
+        sc.entries.forEach(function (e) {
+          if (state.draftValues[e.id] === undefined && e.currentValue !== undefined && e.currentValue !== null) {
+            state.draftValues[e.id] = String(e.currentValue);
+          }
+        });
+      }
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function writeEntry(entry) {
+    var raw = state.draftValues[entry.id];
+    var num = Number(raw);
+    if (raw === undefined || raw === "" || !isFinite(num)) {
+      setStatus("err", "请输入合法数字后再写入");
+      return;
+    }
+    state.busy = true;
+    render();
+    callTool("trainer.write", {
+      process: state.selectedProcess || undefined,
+      entryId: entry.id,
+      value: num
+    }).then(function (res) {
+      var sc = (res && res.structuredContent) || {};
+      state.lastWrite = sc;
+      state.draftValues[entry.id] = String(sc.verifiedValue !== undefined ? sc.verifiedValue : num);
+      setStatus("ok", entry.label + "：" + sc.oldValue + " → " + sc.newValue + (sc.verified ? "（" + t("回读校验一致") + "）" : ""));
+      return loadEntries(true);
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function toggleFreeze(entry) {
+    state.busy = true;
+    render();
+    var act = entry.frozen ? "stop" : "start";
+    var args = {
+      action: act,
+      process: state.selectedProcess || undefined,
+      entryId: entry.id
+    };
+    callTool("trainer.freeze", args).then(function (res) {
+      var sc = (res && res.structuredContent) || {};
+      setStatus("ok", sc.message || (entry.frozen ? "已停止锁值" : "已开启锁值"));
+      return loadEntries(true);
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function removeEntry(entry) {
+    state.busy = true;
+    render();
+    callTool("trainer.entries", {
+      action: "remove",
+      process: state.selectedProcess || undefined,
+      entryId: entry.id
+    }).then(function () {
+      setStatus("ok", "已删除条目：" + entry.label);
+      return loadEntries(true);
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function runUndo(undoId) {
+    state.busy = true;
+    render();
+    var args = undoId ? { undoId: undoId } : {};
+    callTool("trainer.undo", args).then(function (res) {
+      var sc = (res && res.structuredContent) || {};
+      state.lastWrite = sc;
+      setStatus("ok", "已撤销「" + sc.label + "」：" + sc.oldValue + " → " + sc.newValue);
+      return loadEntries(true);
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function importCt(ctPath, ctXml) {
+    if (!state.selectedProcess) {
+      setStatus("err", "请先选择一个目标单机游戏进程");
+      return;
+    }
+    state.busy = true;
+    render();
+    var args = { action: "import_ct", process: state.selectedProcess };
+    if (ctXml) args.ctXml = ctXml;
+    else args.ctPath = ctPath;
+    callTool("trainer.entries", args).then(function (res) {
+      var sc = (res && res.structuredContent) || {};
+      state.showImport = false;
+      setStatus("ok", "导入完成：新增 " + (sc.importedCount || 0) + " 条、更新 " + (sc.updatedCount || 0) + " 条，已自动跳过 " + (sc.skippedScripts || 0) + " 条自动汇编条目");
+      return loadEntries(true);
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  function submitAddEntry() {
+    if (!state.selectedProcess) {
+      setStatus("err", "请先选择单机游戏进程");
+      return;
+    }
+    var f = state.newEntry;
+    if (!f.id.trim() || !f.label.trim()) {
+      setStatus("err", "请填写条目 ID 与显示名称");
+      return;
+    }
+    var addrObj;
+    if (f.kind === "module") {
+      addrObj = { kind: "module", module: f.module.trim() || state.selectedProcess, offset: f.offset.trim() };
+    } else if (f.kind === "pointer") {
+      var offs = f.offsets.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      addrObj = { kind: "pointer", module: f.module.trim() || state.selectedProcess, baseOffset: f.offset.trim(), offsets: offs };
+    } else {
+      addrObj = { kind: "absolute", address: f.address.trim() };
+    }
+    var aliases = f.aliases.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var entry = {
+      id: f.id.trim(),
+      label: f.label.trim(),
+      aliases: aliases,
+      valueType: f.valueType,
+      address: addrObj
+    };
+    if (f.notes.trim()) entry.notes = f.notes.trim();
+
+    state.busy = true;
+    render();
+    callTool("trainer.entries", {
+      action: "add",
+      process: state.selectedProcess,
+      entry: entry
+    }).then(function () {
+      state.showAdd = false;
+      state.newEntry.id = "";
+      state.newEntry.label = "";
+      state.newEntry.aliases = "";
+      state.newEntry.offset = "";
+      state.newEntry.offsets = "";
+      state.newEntry.address = "";
+      state.newEntry.notes = "";
+      setStatus("ok", "已保存新条目：" + entry.label);
+      return loadEntries(true);
+    }).catch(function (err) {
+      setStatus("err", err.message || String(err));
+    }).finally(function () {
+      state.busy = false;
+      render();
+    });
+  }
+
+  fileInput.addEventListener("change", function () {
+    var file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      importCt(null, String(reader.result || ""));
+    };
+    reader.readAsText(file);
+  });
+
+  function render() {
+    root.innerHTML = "";
+
+    // 顶部横幅
+    var banner = el("div", { class: "banner" }, [
+      el("div", { class: "brand" }, [
+        el("span", { class: "brand-title", text: t("单机数值修改器") }),
+        el("span", { class: "ver", text: "v" + VERSION }),
+        el("span", { class: "pill warn", text: t("仅限本地单机游戏") })
+      ]),
+      el("div", { class: "toolbar" }, [
+        el("button", {
+          type: "button",
+          class: "btn",
+          disabled: state.busy,
+          text: t("导入 .CT 表"),
+          onclick: function () { state.showImport = !state.showImport; state.showAdd = false; render(); }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn",
+          disabled: state.busy,
+          text: t("新增条目"),
+          onclick: function () { state.showAdd = !state.showAdd; state.showImport = false; render(); }
+        })
+      ])
+    ]);
+    root.appendChild(banner);
+
+    // 进程选择栏
+    var sel = el("select", {
+      class: "select",
+      onchange: function (e) {
+        state.selectedProcess = e.target.value;
+        state.draftValues = {};
+        if (state.selectedProcess) loadEntries(true);
+        else { state.listData = null; render(); }
+      }
+    }, [el("option", { value: "", text: "-- " + t("选择单机游戏进程") + " --" })]);
+
+    state.processes.forEach(function (p) {
+      var suffix = p.blocked
+        ? " [" + t("已拦截") + "]"
+        : (p.tableMatched ? " [已录 " + p.entryCount + " 项]" : "") + (p.isForeground ? " [前台]" : "");
+      sel.appendChild(el("option", {
+        value: p.processName,
+        disabled: p.blocked,
+        selected: p.processName === state.selectedProcess,
+        text: p.processName + " (PID " + p.pid + ", " + p.archBits + "位) - " + p.windowTitle + suffix
+      }));
+    });
+
+    var procCard = el("div", { class: "card" }, [
+      el("div", { class: "toolbar" }, [
+        sel,
+        el("button", {
+          type: "button",
+          class: "btn",
+          disabled: state.busy,
+          text: t("刷新进程"),
+          onclick: function () { loadProcesses(false); }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn primary",
+          disabled: state.busy || !state.selectedProcess,
+          text: t("一键刷新读取"),
+          onclick: function () { loadEntries(true); }
+        })
+      ])
+    ]);
+
+    if (state.showImport) {
+      var pathInp = el("input", {
+        class: "input",
+        style: "flex:1",
+        placeholder: "输入本地 .CT 文件路径，或点击右侧直接选择文件（自动跳过自动汇编注入条目）",
+        value: state.ctPath,
+        oninput: function (e) { state.ctPath = e.target.value; }
+      });
+      procCard.appendChild(el("div", { class: "panel-box" }, [
+        el("div", { class: "muted", text: "安全导入 Cheat Engine .CT 地址表（仅导入静态模块偏移与多级指针链，自动跳过全部自动汇编条目）" }),
+        el("div", { class: "toolbar" }, [
+          pathInp,
+          el("button", {
+            type: "button",
+            class: "btn",
+            disabled: state.busy,
+            text: "选择本地 .CT 文件",
+            onclick: function () { fileInput.click(); }
+          }),
+          el("button", {
+            type: "button",
+            class: "btn primary",
+            disabled: state.busy || !state.ctPath.trim(),
+            text: "按路径导入",
+            onclick: function () { importCt(state.ctPath.trim(), null); }
+          })
+        ])
+      ]));
+    }
+
+    if (state.showAdd) {
+      var f = state.newEntry;
+      var kindSel = el("select", {
+        class: "input",
+        onchange: function (e) { f.kind = e.target.value; render(); }
+      }, [
+        el("option", { value: "module", selected: f.kind === "module", text: "模块基址 + 偏移 (module)" }),
+        el("option", { value: "pointer", selected: f.kind === "pointer", text: "多级指针链 (pointer)" }),
+        el("option", { value: "absolute", selected: f.kind === "absolute", text: "临时绝对地址 (absolute)" })
+      ]);
+      var typeSel = el("select", {
+        class: "input",
+        onchange: function (e) { f.valueType = e.target.value; }
+      }, ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"].map(function (vt) {
+        return el("option", { value: vt, selected: f.valueType === vt, text: vt });
+      }));
+      var fields = [
+        el("div", { class: "field" }, [el("label", { text: "条目 ID（英文短标识）" }), el("input", { class: "input", value: f.id, placeholder: "gold", oninput: function (e) { f.id = e.target.value; } })]),
+        el("div", { class: "field" }, [el("label", { text: "显示名称" }), el("input", { class: "input", value: f.label, placeholder: "金币", oninput: function (e) { f.label = e.target.value; } })]),
+        el("div", { class: "field" }, [el("label", { text: "口语别名（逗号分隔）" }), el("input", { class: "input", value: f.aliases, placeholder: "钱,金钱", oninput: function (e) { f.aliases = e.target.value; } })]),
+        el("div", { class: "field" }, [el("label", { text: "数据类型" }), typeSel]),
+        el("div", { class: "field" }, [el("label", { text: "寻址模式" }), kindSel])
+      ];
+      if (f.kind === "absolute") {
+        fields.push(el("div", { class: "field" }, [el("label", { text: "绝对地址（Hex）" }), el("input", { class: "input mono", value: f.address, placeholder: "0x7FF612345678", oninput: function (e) { f.address = e.target.value; } })]));
+      } else {
+        fields.push(el("div", { class: "field" }, [el("label", { text: "模块名" }), el("input", { class: "input mono", value: f.module || state.selectedProcess, placeholder: "Game.exe", oninput: function (e) { f.module = e.target.value; } })]));
+        fields.push(el("div", { class: "field" }, [el("label", { text: f.kind === "pointer" ? "基址偏移（Hex）" : "偏移（Hex）" }), el("input", { class: "input mono", value: f.offset, placeholder: "0x1A2B3C0", oninput: function (e) { f.offset = e.target.value; } })]));
+        if (f.kind === "pointer") {
+          fields.push(el("div", { class: "field" }, [el("label", { text: "指针偏移链（逗号分隔）" }), el("input", { class: "input mono", value: f.offsets, placeholder: "0x18,0x40,0x108", oninput: function (e) { f.offsets = e.target.value; } })]));
+        }
+      }
+      fields.push(el("div", { class: "field" }, [el("label", { text: "备注（可选）" }), el("input", { class: "input", value: f.notes, placeholder: "例如：数值乘以100存储", oninput: function (e) { f.notes = e.target.value; } })]));
+
+      procCard.appendChild(el("div", { class: "panel-box" }, [
+        el("div", { class: "form-grid" }, fields),
+        el("div", { class: "toolbar" }, [
+          el("button", { type: "button", class: "btn primary", disabled: state.busy, text: "保存条目", onclick: submitAddEntry }),
+          el("button", { type: "button", class: "btn", text: "取消", onclick: function () { state.showAdd = false; render(); } })
+        ])
+      ]));
+    }
+    root.appendChild(procCard);
+
+    if (state.status) {
+      root.appendChild(el("div", { class: "status " + state.status.cls, text: state.status.text }));
+    }
+
+    // 地址条目实时表格
+    var ld = state.listData;
+    var entries = (ld && Array.isArray(ld.entries)) ? ld.entries : [];
+    var tableCard = el("div", { class: "card" }, [
+      el("div", { class: "card-head" }, [
+        el("span", { class: "card-title", text: (ld && ld.processName ? ld.processName + " · " : "") + t("单机数值列表") }),
+        el("div", { class: "toolbar" }, [
+          el("span", { class: "pill neutral", text: "条目 " + entries.length }),
+          el("span", { class: "pill ok", text: "锁值 " + ((ld && ld.frozenCount) || 0) })
+        ])
+      ])
+    ]);
+
+    if (entries.length === 0) {
+      tableCard.appendChild(el("div", { class: "empty", text: t("暂无已记录地址条目") }));
+    } else {
+      var tbody = el("tbody");
+      entries.forEach(function (entry) {
+        var badges = [el("span", { class: "pill neutral mono", text: entry.valueType })];
+        if (entry.frozen) badges.push(el("span", { class: "pill ok", text: t("已锁定") }));
+        if (entry.ephemeral) badges.push(el("span", { class: "pill warn", text: t("临时地址") }));
+
+        var curText = entry.readError
+          ? "读取失败: " + entry.readError
+          : (entry.currentValue !== undefined && entry.currentValue !== null ? String(entry.currentValue) : "--");
+
+        var valInput = el("input", {
+          class: "input num",
+          value: state.draftValues[entry.id] !== undefined ? state.draftValues[entry.id] : (entry.currentValue !== undefined ? String(entry.currentValue) : ""),
+          oninput: function (e) { state.draftValues[entry.id] = e.target.value; }
+        });
+
+        tbody.appendChild(el("tr", null, [
+          el("td", null, [
+            el("div", { style: "font-weight:600", text: entry.label }),
+            el("div", { class: "muted mono", text: entry.id + (entry.notes ? " · " + entry.notes : "") })
+          ]),
+          el("td", null, [el("div", { style: "display:flex;gap:4px;flex-wrap:wrap" }, badges)]),
+          el("td", { class: "mono muted", text: entry.resolvedAddress || "--" }),
+          el("td", { class: "val-cell", style: entry.readError ? "color:var(--danger);font-size:11.5px" : "", text: curText }),
+          el("td", null, [
+            el("div", { class: "row-actions" }, [
+              valInput,
+              el("button", { type: "button", class: "btn sm primary", disabled: state.busy, text: t("写入"), onclick: function () { writeEntry(entry); } }),
+              el("button", { type: "button", class: "btn sm" + (entry.frozen ? " frozen" : ""), disabled: state.busy, text: entry.frozen ? t("解冻") : t("锁值"), onclick: function () { toggleFreeze(entry); } }),
+              el("button", { type: "button", class: "btn sm danger", disabled: state.busy, text: t("删除"), onclick: function () { removeEntry(entry); } })
+            ])
+          ])
+        ]));
+      });
+
+      tableCard.appendChild(el("div", { class: "table-wrap" }, [
+        el("table", null, [
+          el("thead", null, [
+            el("tr", null, [
+              el("th", { text: "修改项" }),
+              el("th", { text: "类型 / 状态" }),
+              el("th", { text: "解析地址" }),
+              el("th", { text: "实时值" }),
+              el("th", { text: "行内操作" })
+            ])
+          ]),
+          tbody
+        ])
+      ]));
+    }
+    root.appendChild(tableCard);
+
+    // 底部最近修改 / 一键撤销条
+    var undoCount = (ld && ld.undoCount) || (state.lastWrite && state.lastWrite.undoRemaining) || 0;
+    var lw = state.lastWrite;
+    var undoText = lw
+      ? "最近变更：「" + lw.label + "」" + lw.oldValue + " → " + lw.newValue + "（" + lw.resolvedAddress + "，剩余可撤销 " + undoCount + " 步）"
+      : "撤销栈可恢复步数：" + undoCount + "（每次写入前自动备份原值，最多保留最近 50 步）";
+    root.appendChild(el("div", { class: "undo-bar" }, [
+      el("span", { class: "muted", text: undoText }),
+      el("button", {
+        type: "button",
+        class: "btn danger",
+        disabled: state.busy || undoCount === 0,
+        text: t("撤销最近一次修改"),
+        onclick: function () { runUndo(null); }
+      })
+    ]));
+
+    reportSize();
+  }
+
+  var handlers = {
+    "ui/notifications/host-context-changed": function (params) {
+      applyContext(params);
+      render();
+    },
+    "ui/resource-teardown": function () { return {}; }
+  };
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.method === undefined && m.id !== undefined) {
+      var p = pending[m.id];
+      if (!p) return;
+      delete pending[m.id];
+      if (m.error) p.reject(new Error(m.error.message || "error"));
+      else p.resolve(m.result);
+      return;
+    }
+    if (typeof m.method !== "string") return;
+    var h = handlers[m.method];
+    var out = h ? h(m.params || {}) : undefined;
+    if (m.id !== undefined) {
+      if (h || m.method === "ping") respond(m.id, out || {});
+      else sendMsg({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL,
+    appInfo: { name: "kotone-plugin-trainer-home", version: VERSION },
+    appCapabilities: { availableDisplayModes: ["fullscreen", "inline"] }
+  }, 10000).then(function (init) {
+    applyContext(init && init.hostContext);
+    notify("ui/notifications/initialized", {});
+    render();
+    loadProcesses(true);
+  }).catch(function () {
+    render();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+[package]
+name = "kotone-plugin-trainer"
+version = "0.1.0"
+description = "Kotone 插件：单机数值修改器（100% 纯用户态本地单机游戏数值读写、多级指针解析、改前快照撤销、轻量锁值、对话式扫描与 .CT 表安全导入）"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/l1veIn/kotone-plugin-trainer"
+publish = false
+
+# 独立仓库：空 workspace，避免被上层目录的 workspace 捕获
+[workspace]
+
+[[bin]]
+name = "kotone-plugin-trainer"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+quick-xml = "0.37"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time"] }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

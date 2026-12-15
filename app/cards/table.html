@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>单机数值列表</title>
+<style>
+:root {
+  --bg: var(--color-background-primary, #ffffff);
+  --bg2: var(--color-background-secondary, #f5f7fa);
+  --bg3: var(--color-background-tertiary, #e9edf3);
+  --text: var(--color-text-primary, #14171f);
+  --muted: var(--color-text-secondary, #5a6375);
+  --faint: var(--color-text-tertiary, #8891a2);
+  --border: var(--color-border-primary, #dfe4ec);
+  --ok: var(--color-text-success, #16864a);
+  --ok-bg: rgba(22, 134, 74, 0.11);
+  --warn: #b46900;
+  --warn-bg: rgba(217, 130, 0, 0.13);
+  --danger: var(--color-text-danger, #c6342a);
+  --mono: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  --font: var(--font-sans, system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-background-primary, #171a21);
+  --bg2: var(--color-background-secondary, #20242d);
+  --bg3: var(--color-background-tertiary, #2a2f3b);
+  --text: var(--color-text-primary, #eef1f6);
+  --muted: var(--color-text-secondary, #a2aab8);
+  --faint: var(--color-text-tertiary, #778091);
+  --border: var(--color-border-primary, #2f3543);
+  --ok: var(--color-text-success, #4fd18b);
+  --ok-bg: rgba(79, 209, 139, 0.14);
+  --warn: #f4b740;
+  --warn-bg: rgba(244, 183, 64, 0.15);
+  --danger: var(--color-text-danger, #ff786b);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 12.5px/1.45 var(--font);
+  overflow: hidden;
+}
+body { padding: 11px 13px 13px; }
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.title { font-size: 13.5px; font-weight: 600; }
+.sub { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.neutral { background: var(--bg3); color: var(--muted); }
+.btn {
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 3px 9px;
+  font: 11.5px/1.3 var(--font);
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: var(--bg3); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.rows { display: flex; flex-direction: column; gap: 5px; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+.left { min-width: 0; flex: 1; }
+.name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.name { font-weight: 600; }
+.meta { font-size: 11px; color: var(--faint); font-family: var(--mono); margin-top: 1px; }
+.val { font-family: var(--mono); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.val.err { color: var(--danger); font-size: 11px; font-weight: 500; }
+.empty { padding: 14px 8px; text-align: center; color: var(--muted); font-size: 12px; }
+.foot { margin-top: 7px; font-size: 11px; color: var(--faint); display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="i18n-en" type="application/json">{{EN_MESSAGES}}</script>
+<script>
+"use strict";
+(function () {
+  var VERSION = "{{VERSION}}";
+  var PROTOCOL = "2026-01-26";
+  var lang = "zh";
+  var nextId = 1;
+  var pending = {};
+  var root = document.getElementById("app");
+  var data = null;
+  var busy = false;
+  var EN = {};
+  try { EN = JSON.parse(document.getElementById("i18n-en").textContent || "{}"); } catch (e) {}
+
+  function t(s) { return (lang === "en" && EN[s]) ? EN[s] : s; }
+  function sendMsg(msg) { if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*"); }
+  function notify(method, params) { sendMsg({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function respond(id, result) { sendMsg({ jsonrpc: "2.0", id: id, result: result || {} }); }
+
+  function request(method, params, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var id = "tc-" + (nextId++);
+      var timer = setTimeout(function () { delete pending[id]; reject(new Error("timeout")); }, timeoutMs || 12000);
+      pending[id] = {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function (e) { clearTimeout(timer); reject(e); }
+      };
+      sendMsg({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    });
+  }
+
+  function applyContext(ctx) {
+    if (!ctx || typeof ctx !== "object") return;
+    if (ctx.theme === "dark" || ctx.theme === "light") document.documentElement.setAttribute("data-theme", ctx.theme);
+    if (typeof ctx.locale === "string") lang = ctx.locale.toLowerCase().indexOf("en") === 0 ? "en" : "zh";
+    var vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === "object") {
+      Object.keys(vars).forEach(function (k) {
+        if (k.indexOf("--") === 0 && typeof vars[k] === "string") document.documentElement.style.setProperty(k, vars[k]);
+      });
+    }
+  }
+
+  function reportSize() {
+    var h = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+    if (h > 0) notify("ui/notifications/size-changed", { height: h });
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v === undefined || v === null || v === false) return;
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = String(v);
+        else if (k.indexOf("on") === 0 && typeof v === "function") node[k] = v;
+        else if (k === "disabled") node.disabled = true;
+        else node.setAttribute(k, String(v));
+      });
+    }
+    if (children) {
+      for (var i = 0; i < children.length; i++) {
+        var c = children[i];
+        if (!c) continue;
+        node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      }
+    }
+    return node;
+  }
+
+  function refresh() {
+    if (busy || !data || !data.processName) return;
+    busy = true;
+    render();
+    request("tools/call", {
+      name: "trainer.list",
+      arguments: { process: data.processName, withValues: true }
+    }, 15000).then(function (res) {
+      var next = extract(res);
+      if (next) data = next;
+    }).finally(function () {
+      busy = false;
+      render();
+    });
+  }
+
+  function extract(params) {
+    if (!params || typeof params !== "object") return null;
+    var sc = params.structuredContent || params.data || params;
+    if (sc && typeof sc === "object" && (Array.isArray(sc.entries) || typeof sc.processName === "string")) return sc;
+    return null;
+  }
+
+  function render() {
+    root.innerHTML = "";
+    if (!data) {
+      root.appendChild(el("div", { class: "empty", text: "正在等待单机数值列表…" }));
+      reportSize();
+      return;
+    }
+    var entries = Array.isArray(data.entries) ? data.entries : [];
+    var shown = entries.slice(0, 12);
+
+    root.appendChild(el("div", { class: "head" }, [
+      el("div", null, [
+        el("div", { class: "title", text: (data.processName || t("单机数值列表")) + " · " + entries.length + " 项" }),
+        el("div", { class: "sub", text: (data.pid ? "PID " + data.pid + (data.archBits ? " · " + data.archBits + "位" : "") : "未运行") + " · 锁值 " + (data.frozenCount || 0) })
+      ]),
+      el("button", {
+        type: "button",
+        class: "btn",
+        disabled: busy,
+        text: busy ? "读取中…" : t("一键刷新读取"),
+        onclick: refresh
+      })
+    ]));
+
+    if (shown.length === 0) {
+      root.appendChild(el("div", { class: "empty", text: t("暂无已记录地址条目") }));
+    } else {
+      var list = el("div", { class: "rows" });
+      shown.forEach(function (it) {
+        var badges = [el("span", { class: "pill neutral", text: it.valueType || "" })];
+        if (it.frozen) badges.push(el("span", { class: "pill ok", text: t("已锁定") }));
+        if (it.ephemeral) badges.push(el("span", { class: "pill warn", text: t("临时地址") }));
+        var valText = it.readError
+          ? it.readError
+          : (it.currentValue !== undefined && it.currentValue !== null ? String(it.currentValue) : "--");
+        list.appendChild(el("div", { class: "row" }, [
+          el("div", { class: "left" }, [
+            el("div", { class: "name-line" }, [el("span", { class: "name", text: it.label || it.id })].concat(badges)),
+            el("div", { class: "meta", text: (it.id || "") + (it.resolvedAddress ? " · " + it.resolvedAddress : "") })
+          ]),
+          el("div", { class: "val" + (it.readError ? " err" : ""), text: valText })
+        ]));
+      });
+      root.appendChild(list);
+    }
+
+    if (entries.length > shown.length) {
+      root.appendChild(el("div", { class: "foot" }, [
+        el("span", { text: "仅展示前 " + shown.length + " 项，共 " + entries.length + " 项" }),
+        el("span", { text: "v" + VERSION })
+      ]));
+    }
+    reportSize();
+  }
+
+  var handlers = {
+    "ui/notifications/tool-result": function (params) {
+      var next = extract(params);
+      if (next) { data = next; render(); }
+    },
+    "ui/notifications/host-context-changed": function (params) { applyContext(params); render(); },
+    "ui/resource-teardown": function () { return {}; }
+  };
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.method === undefined && m.id !== undefined) {
+      var p = pending[m.id];
+      if (!p) return;
+      delete pending[m.id];
+      if (m.error) p.reject(new Error(m.error.message || "error"));
+      else p.resolve(m.result);
+      return;
+    }
+    if (typeof m.method !== "string") return;
+    var h = handlers[m.method];
+    var out = h ? h(m.params || {}) : undefined;
+    if (m.id !== undefined) {
+      if (h || m.method === "ping") respond(m.id, out || {});
+      else sendMsg({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL,
+    appInfo: { name: "kotone-plugin-trainer-table-card", version: VERSION },
+    appCapabilities: { availableDisplayModes: ["inline"] }
+  }, 10000).then(function (init) {
+    applyContext(init && init.hostContext);
+    notify("ui/notifications/initialized", {});
+    render();
+  }).catch(function () { render(); });
+})();
+</script>
+</body>
+</html>

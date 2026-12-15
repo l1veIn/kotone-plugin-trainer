@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>数值扫描结果</title>
+<style>
+:root {
+  --bg: var(--color-background-primary, #ffffff);
+  --bg2: var(--color-background-secondary, #f5f7fa);
+  --bg3: var(--color-background-tertiary, #e9edf3);
+  --text: var(--color-text-primary, #14171f);
+  --muted: var(--color-text-secondary, #5a6375);
+  --faint: var(--color-text-tertiary, #8891a2);
+  --border: var(--color-border-primary, #dfe4ec);
+  --ok: var(--color-text-success, #16864a);
+  --ok-bg: rgba(22, 134, 74, 0.11);
+  --warn: #b46900;
+  --warn-bg: rgba(217, 130, 0, 0.13);
+  --mono: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace);
+  --font: var(--font-sans, system-ui, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-background-primary, #171a21);
+  --bg2: var(--color-background-secondary, #20242d);
+  --bg3: var(--color-background-tertiary, #2a2f3b);
+  --text: var(--color-text-primary, #eef1f6);
+  --muted: var(--color-text-secondary, #a2aab8);
+  --faint: var(--color-text-tertiary, #778091);
+  --border: var(--color-border-primary, #2f3543);
+  --ok: var(--color-text-success, #4fd18b);
+  --ok-bg: rgba(79, 209, 139, 0.14);
+  --warn: #f4b740;
+  --warn-bg: rgba(244, 183, 64, 0.15);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 12.5px/1.45 var(--font);
+  overflow: hidden;
+}
+body { padding: 11px 13px 13px; }
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.title { font-size: 13.5px; font-weight: 700; }
+.sub { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.neutral { background: var(--bg3); color: var(--muted); }
+.rows { display: flex; flex-direction: column; gap: 5px; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.addr { font-weight: 600; }
+.hex { color: var(--faint); font-size: 11px; }
+.val { font-weight: 700; color: var(--ok); }
+.prev { color: var(--muted); font-weight: 400; margin-right: 4px; }
+.summary { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.empty { padding: 12px 8px; text-align: center; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script id="i18n-en" type="application/json">{{EN_MESSAGES}}</script>
+<script>
+"use strict";
+(function () {
+  var VERSION = "{{VERSION}}";
+  var PROTOCOL = "2026-01-26";
+  var lang = "zh";
+  var nextId = 1;
+  var pending = {};
+  var root = document.getElementById("app");
+  var data = null;
+  var EN = {};
+  try { EN = JSON.parse(document.getElementById("i18n-en").textContent || "{}"); } catch (e) {}
+
+  function t(s) { return (lang === "en" && EN[s]) ? EN[s] : s; }
+  function sendMsg(msg) { if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*"); }
+  function notify(method, params) { sendMsg({ jsonrpc: "2.0", method: method, params: params || {} }); }
+  function respond(id, result) { sendMsg({ jsonrpc: "2.0", id: id, result: result || {} }); }
+
+  function request(method, params, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var id = "sc-" + (nextId++);
+      var timer = setTimeout(function () { delete pending[id]; reject(new Error("timeout")); }, timeoutMs || 12000);
+      pending[id] = {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function (e) { clearTimeout(timer); reject(e); }
+      };
+      sendMsg({ jsonrpc: "2.0", id: id, method: method, params: params || {} });
+    });
+  }
+
+  function applyContext(ctx) {
+    if (!ctx || typeof ctx !== "object") return;
+    if (ctx.theme === "dark" || ctx.theme === "light") document.documentElement.setAttribute("data-theme", ctx.theme);
+    if (typeof ctx.locale === "string") lang = ctx.locale.toLowerCase().indexOf("en") === 0 ? "en" : "zh";
+    var vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === "object") {
+      Object.keys(vars).forEach(function (k) {
+        if (k.indexOf("--") === 0 && typeof vars[k] === "string") document.documentElement.style.setProperty(k, vars[k]);
+      });
+    }
+  }
+
+  function reportSize() {
+    var h = Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 0);
+    if (h > 0) notify("ui/notifications/size-changed", { height: h });
+  }
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v === undefined || v === null || v === false) return;
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = String(v);
+        else node.setAttribute(k, String(v));
+      });
+    }
+    if (children) {
+      for (var i = 0; i < children.length; i++) {
+        var c = children[i];
+        if (!c) continue;
+        node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      }
+    }
+    return node;
+  }
+
+  function extract(params) {
+    if (!params || typeof params !== "object") return null;
+    var sc = params.structuredContent || params.data || params;
+    if (sc && typeof sc === "object" && (typeof sc.totalMatches === "number" || Array.isArray(sc.candidates))) return sc;
+    return null;
+  }
+
+  function render() {
+    root.innerHTML = "";
+    if (!data) {
+      root.appendChild(el("div", { class: "empty", text: "正在等待数值扫描结果…" }));
+      reportSize();
+      return;
+    }
+
+    var badgeCls = data.totalMatches > 0 && data.totalMatches <= 20 ? "ok" : (data.truncated ? "warn" : "neutral");
+    root.appendChild(el("div", { class: "head" }, [
+      el("div", null, [
+        el("div", { class: "title", text: t("数值扫描结果") + (data.round ? " · " + t("第") + data.round + t("轮") : "") }),
+        el("div", { class: "sub", text: (data.processName || "-") + (data.valueType ? " · " + data.valueType : "") + " · mode=" + (data.mode || "") + " · v" + VERSION })
+      ]),
+      el("span", { class: "pill " + badgeCls, text: t("剩余候选") + " " + data.totalMatches + (data.truncated ? "+" : "") })
+    ]));
+
+    var list = Array.isArray(data.candidates) ? data.candidates.slice(0, 10) : [];
+    if (list.length === 0) {
+      root.appendChild(el("div", { class: "empty", text: data.message || "暂无候选地址" }));
+    } else {
+      var rows = el("div", { class: "rows" });
+      list.forEach(function (c) {
+        var right = [];
+        if (c.previousValue !== undefined && c.previousValue !== null) {
+          right.push(el("span", { class: "prev", text: String(c.previousValue) + " →" }));
+        }
+        right.push(el("span", { class: "val", text: String(c.currentValue) }));
+        rows.appendChild(el("div", { class: "row" }, [
+          el("div", null, [
+            el("div", { class: "addr", text: c.address }),
+            el("div", { class: "hex", text: c.hexBytes || "" })
+          ]),
+          el("div", null, right)
+        ]));
+      });
+      root.appendChild(rows);
+    }
+
+    if (data.message) {
+      root.appendChild(el("div", { class: "summary", text: data.message }));
+    }
+    reportSize();
+  }
+
+  var handlers = {
+    "ui/notifications/tool-result": function (params) {
+      var next = extract(params);
+      if (next) { data = next; render(); }
+    },
+    "ui/notifications/host-context-changed": function (params) { applyContext(params); render(); },
+    "ui/resource-teardown": function () { return {}; }
+  };
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.method === undefined && m.id !== undefined) {
+      var p = pending[m.id];
+      if (!p) return;
+      delete pending[m.id];
+      if (m.error) p.reject(new Error(m.error.message || "error"));
+      else p.resolve(m.result);
+      return;
+    }
+    if (typeof m.method !== "string") return;
+    var h = handlers[m.method];
+    var out = h ? h(m.params || {}) : undefined;
+    if (m.id !== undefined) {
+      if (h || m.method === "ping") respond(m.id, out || {});
+      else sendMsg({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+    }
+  });
+
+  if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL,
+    appInfo: { name: "kotone-plugin-trainer-scan-card", version: VERSION },
+    appCapabilities: { availableDisplayModes: ["inline"] }
+  }, 10000).then(function (init) {
+    applyContext(init && init.hostContext);
+    notify("ui/notifications/initialized", {});
+    render();
+  }).catch(function () { render(); });
+})();
+</script>
+</body>
+</html>

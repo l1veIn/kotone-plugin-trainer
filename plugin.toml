@@ -1,0 +1,154 @@
+manifest_version = 2
+kotone = ">=0.2"
+bridge_api = 1
+id = "trainer"
+name = "单机数值修改器"
+version = "0.1.0"
+description = "纯用户态本地单机游戏数值修改器：内置网游与反作弊进程黑名单拦截、仅读写数据页、改前快照一键撤销、轻量定时锁值、对话式多步扫描与 .CT 地址表安全导入"
+activation = "always"
+
+[[tools]]
+name = "trainer.processes"
+title = "列出候选单机游戏进程"
+description = "列出当前运行中的可见窗口游戏进程（包含 PID、进程名、窗口标题、32/64 位架构、是否已匹配本地地址表与条目数、是否命中反作弊/网游黑名单），并标注当前前台窗口。"
+effect = "read"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, properties = { includeBlocked = { type = "boolean", description = "可选：是否在返回列表中包含命中黑名单被拒绝的进程（默认 true，便于提示拒绝原因）" } } }
+
+[[tools]]
+name = "trainer.list"
+title = "查看已录数值条目"
+description = "列出指定单机游戏在本地保存的全部可修改地址条目（支持自动使用已附加进程），默认顺手批量读取当前实时值、最终解析地址与是否处于锁值状态。"
+effect = "read"
+visible_to = ["companion", "automation", "external", "page"]
+result_card = "ui://trainer/cards/table"
+input_schema = { type = "object", additionalProperties = false, properties = { process = { type = "string", maxLength = 128, description = "可选：目标单机游戏进程名（如 HollowKnight.exe）或数字 PID；省略时自动取已附加或当前匹配的单机进程" }, withValues = { type = "boolean", description = "可选：是否顺手批量读取各条目的当前实时内存数值（默认 true）" } } }
+
+[[tools]]
+name = "trainer.read"
+title = "读取单机游戏数值"
+description = "通过已记录的 entryId，或直接传入模块偏移 / 多级指针链 / 绝对地址与数据类型，安全读取目标单机游戏数据页中的当前精确值、十六进制字节与最终地址。"
+effect = "read"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, properties = { process = { type = "string", maxLength = 128, description = "可选：目标单机游戏进程名或数字 PID" }, entryId = { type = "string", maxLength = 80, description = "可选：本地地址表中已记录的条目 ID 或别名（与 address 二选一）" }, address = { type = "object", description = "可选：直接寻址定义，支持 kind=module（module + offset）、kind=pointer（module + baseOffset + offsets）或 kind=absolute（address）", properties = { kind = { type = "string", enum = ["module", "pointer", "absolute"] }, module = { type = "string" }, offset = { type = "string" }, baseOffset = { type = "string" }, offsets = { type = "array", items = { type = "string" } }, address = { type = "string" } }, required = ["kind"] }, valueType = { type = "string", enum = ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"], description = "可选：直接传 address 时必填的数据类型" } } }
+
+[[tools]]
+name = "trainer.write"
+title = "修改单机游戏数值"
+description = "对本地单机游戏数据页执行安全数值写入（支持设目标值 value 或相对增减 delta）。写入前强制校验非网游/非反作弊进程且目标页为可写数据页，自动备份旧值入撤销栈，并在写入后回读校验。"
+effect = "game"
+visible_to = ["companion", "automation", "external", "page"]
+result_card = "ui://trainer/cards/write"
+input_schema = { type = "object", additionalProperties = false, properties = { process = { type = "string", maxLength = 128, description = "可选：目标单机游戏进程名或数字 PID" }, entryId = { type = "string", maxLength = 80, description = "可选：本地地址表条目 ID 或别名（与 address 二选一）" }, address = { type = "object", description = "可选：直接寻址定义（module / pointer / absolute）", properties = { kind = { type = "string", enum = ["module", "pointer", "absolute"] }, module = { type = "string" }, offset = { type = "string" }, baseOffset = { type = "string" }, offsets = { type = "array", items = { type = "string" } }, address = { type = "string" } }, required = ["kind"] }, valueType = { type = "string", enum = ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"], description = "可选：直接传 address 时必填的数据类型" }, value = { type = "number", description = "可选：目标新数值（与 delta 二选一）" }, delta = { type = "number", description = "可选：相对当前值的增减量（正数增加、负数减少，与 value 二选一）" } } }
+
+[[tools]]
+name = "trainer.undo"
+title = "撤销数值修改"
+description = "将指定 undoId（省略时撤销最近一次修改）对应的内存地址写回改前原值并回读校验。"
+effect = "game"
+visible_to = ["companion", "automation", "external", "page"]
+result_card = "ui://trainer/cards/write"
+input_schema = { type = "object", additionalProperties = false, properties = { undoId = { type = "string", maxLength = 64, description = "可选：要撤销的修改记录 ID；省略时自动撤销最近一次修改" } } }
+
+[[tools]]
+name = "trainer.freeze"
+title = "定时锁定单机数值"
+description = "对指定条目开启、停止或查询纯用户态轻量定时锁值（默认每 200ms 校验并在数值变化时写回目标值）；目标进程退出时自动清理全部锁值任务。"
+effect = "game"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, required = ["action"], properties = { action = { type = "string", enum = ["start", "stop", "list"], description = "操作类型：start 开启锁值 / stop 停止锁值 / list 查看当前锁值列表" }, process = { type = "string", maxLength = 128, description = "可选：目标单机游戏进程名或数字 PID" }, entryId = { type = "string", maxLength = 80, description = "start 时必填，stop 时省略则停止全部锁值" }, value = { type = "number", description = "可选：start 时指定要锁定的目标值；省略时自动锁定该条目当前实时值" } } }
+
+[[tools]]
+name = "trainer.scan"
+title = "扫描单机数值地址"
+description = "当游戏还没有地址表时，执行经典多步内存数值扫描：first 首次全量扫描可写私有数据页，next 在上一轮候选中按精确值/范围/增加/减少/变化/未变继续收窄，reset 清空本轮扫描状态释放内存。"
+effect = "read"
+visible_to = ["companion", "automation", "external", "page"]
+result_card = "ui://trainer/cards/scan"
+input_schema = { type = "object", additionalProperties = false, required = ["action"], properties = { action = { type = "string", enum = ["first", "next", "reset"], description = "扫描动作：first 首次扫描 / next 继续筛选 / reset 清空状态" }, process = { type = "string", maxLength = 128, description = "可选：目标单机游戏进程名或数字 PID" }, valueType = { type = "string", enum = ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"], description = "first 时必填的数值类型（如 i32、f32）" }, mode = { type = "string", enum = ["exact", "range", "increased", "decreased", "changed", "unchanged"], description = "匹配模式：first 支持 exact/range（默认 exact）；next 支持全部六种模式" }, value = { type = "number", description = "exact 模式下的目标数值" }, minValue = { type = "number", description = "range 模式下的下界（含）" }, maxValue = { type = "number", description = "range 模式下的上界（含）" } } }
+
+[[tools]]
+name = "trainer.entries"
+title = "管理本地地址表"
+description = "在插件本地数据目录管理单机游戏地址表：新增（add）、更新（update）、删除（remove）条目，或安全导入 Cheat Engine .CT 地址表（import_ct，仅保留静态地址与多级指针，自动跳过自动汇编注入条目）。"
+effect = "local"
+visible_to = ["companion", "automation", "external", "page"]
+input_schema = { type = "object", additionalProperties = false, required = ["action"], properties = { action = { type = "string", enum = ["add", "update", "remove", "import_ct"], description = "管理动作：add 新增 / update 更新 / remove 删除 / import_ct 导入 .CT 地址表" }, process = { type = "string", maxLength = 128, description = "可选：目标单机游戏进程名（如 HollowKnight.exe）；省略时使用当前已附加进程" }, entryId = { type = "string", maxLength = 80, description = "remove 时必填，update 时可选（若 entry 内已含 id 则可省略）" }, entry = { type = "object", description = "add / update 时的条目定义", properties = { id = { type = "string", minLength = 1, maxLength = 64 }, label = { type = "string", minLength = 1, maxLength = 80 }, aliases = { type = "array", items = { type = "string", maxLength = 40 } }, valueType = { type = "string", enum = ["i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64"] }, address = { type = "object", properties = { kind = { type = "string", enum = ["module", "pointer", "absolute"] }, module = { type = "string" }, offset = { type = "string" }, baseOffset = { type = "string" }, offsets = { type = "array", items = { type = "string" } }, address = { type = "string" } }, required = ["kind"] }, notes = { type = "string", maxLength = 240 }, minValue = { type = "number" }, maxValue = { type = "number" }, ephemeral = { type = "boolean" } } }, ctPath = { type = "string", maxLength = 512, description = "import_ct 时可选：本地 .CT 文件绝对路径" }, ctXml = { type = "string", maxLength = 2000000, description = "import_ct 时可选：直接传入的 .CT XML 原文" } } }
+
+[[events]]
+name = "trainer.value_written"
+label = "已完成单机数值修改"
+schema = { type = "object", properties = { processName = { type = "string", description = "目标单机游戏进程文件名" }, entryId = { type = ["string", "null"], description = "修改的条目 ID，直接按地址修改时为 null" }, label = { type = "string", description = "修改项可读名称" }, resolvedAddress = { type = "string", description = "最终写入的十六进制内存地址" }, oldValue = { type = "string", description = "写入前的原始数值文本" }, newValue = { type = "string", description = "写入后的目标数值文本" }, undoId = { type = "string", description = "本次写入对应的撤销记录编号" } }, required = ["processName", "label", "resolvedAddress", "oldValue", "newValue", "undoId"] }
+
+[[events]]
+name = "trainer.freeze_changed"
+label = "锁值状态已变化"
+schema = { type = "object", properties = { processName = { type = "string", description = "目标单机游戏进程文件名" }, entryId = { type = "string", description = "锁值条目 ID（全部停止时为 *）" }, label = { type = "string", description = "条目可读名称" }, active = { type = "boolean", description = "当前是否处于锁值状态" }, frozenCount = { type = "integer", description = "当前生效的锁值条目总数" } }, required = ["processName", "entryId", "label", "active", "frozenCount"] }
+
+[state]
+schema = { type = "object", properties = { attachedProcess = { type = ["object", "null"], description = "当前锁定的本地单机游戏进程与 PID", properties = { pid = { type = "integer", description = "进程 PID" }, processName = { type = "string", description = "进程文件名" }, archBits = { type = "integer", description = "进程位数（32 或 64）" } }, required = ["pid", "processName", "archBits"] }, entryCount = { type = "integer", description = "当前游戏已加载的本地地址条目数量" }, frozenCount = { type = "integer", description = "当前正在定时锁值的条目数量" }, scanMatches = { type = "integer", description = "当前数值扫描剩余候选地址数量" }, undoCount = { type = "integer", description = "当前撤销栈中可一键恢复的修改步数" } } }
+
+[[pages]]
+uri = "ui://trainer/home"
+title = "单机数值修改器"
+
+[[cards]]
+uri = "ui://trainer/cards/table"
+title = "单机数值列表"
+description = "展示当前单机游戏已记录的可修改地址条目、实时读取值与锁值状态。"
+
+[[cards]]
+uri = "ui://trainer/cards/write"
+title = "数值变更回执"
+description = "展示单机数值修改的旧值到新值变更回执，并提供一键撤销改回原值按钮。"
+
+[[cards]]
+uri = "ui://trainer/cards/scan"
+title = "数值扫描结果"
+description = "展示本轮数值扫描的剩余候选数与前若干条候选地址的实时数值变化。"
+
+[settings]
+version = 1
+
+[[settings.groups]]
+id = "engine"
+label = "扫描与锁值参数"
+
+[[settings.fields]]
+id = "freeze_interval_ms"
+type = "number"
+label = "定时锁值刷新间隔（毫秒）"
+description = "开启锁值后纯用户态校验并写回目标值的轮询间隔（100 到 2000 毫秒，默认 200）"
+default = 200
+min = 100
+max = 2000
+group = "engine"
+tags = ["锁值", "间隔", "性能"]
+
+[[settings.fields]]
+id = "max_scan_candidates"
+type = "number"
+label = "单轮扫描候选上限"
+description = "首次扫描最多保留的候选地址数量上限，防止全量扫描占用过多内存（默认 100000）"
+default = 100000
+min = 1000
+max = 500000
+group = "engine"
+tags = ["扫描", "上限", "内存"]
+
+[declares]
+files = ["插件本地数据目录（tables/<进程名>.json）与玩家手动指定的 .CT 地址表文件"]
+
+[[sources]]
+id = "singleplayer_memory"
+name = "本地单机进程数据页读写"
+description = "仅针对未命中网游与反作弊黑名单的本地单机游戏进程，通过标准用户态接口读取或修改可写数据页中的数值"
+risk = "本插件仅限本地单机游戏使用，严禁用于任何联机、多人或竞技游戏。修改游戏数值可能影响成就或存档稳定性，请先做好存档备份；引擎底层硬编码拦截主流网游与反作弊进程，严禁写入可执行代码页，每次写入前均自动备份原值支持一键撤销。"
+
+[[notices]]
+id = "singleplayer-only-safety"
+title = "纯用户态与单机限定安全说明"
+body = "本插件 100% 采用标准 Windows 用户态接口独立编写（MIT 许可），不含任何内核驱动，不执行 DLL 或代码注入，绝不修改可执行代码页。引擎在打开任何进程句柄前强制校验网游与反作弊进程及伴生模块黑名单，命中即硬拒绝；导入 .CT 表时仅解析静态地址与多级指针并自动跳过全部自动汇编条目。本插件仅限本地单机游戏自用，禁止用于任何联机或竞技游戏。"
+
+[i18n]
+default = "zh-CN"
